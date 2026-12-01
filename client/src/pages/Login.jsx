@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Mail, Lock, AlertCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const schema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -21,11 +22,14 @@ export default function Login() {
 
   const onSubmit = async (data) => {
     setError('');
-    try {
+        try {
       const u = await login(data.email, data.password);
+      toast.success(`Welcome back, ${u.fullName.split(' ')[0]}!`);
       navigate(u.role === 'admin' ? '/admin' : '/');
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid credentials');
+      const msg = err.response?.data?.error || 'Invalid credentials';
+      setError(msg);
+      toast.error(msg);
     }
   };
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import { format } from 'date-fns';
 import { AlertCircle, CheckCircle2, Clock, MapPin, X, Search } from 'lucide-react';
+import { toast } from 'sonner';
 
 const STATUS_STYLES = {
   pending: 'bg-yellow-100 text-yellow-800',
@@ -33,7 +34,17 @@ export default function AdminDashboard() {
   useEffect(() => { load(); }, [filter]);
 
   const startEdit = (issue) => { setEditing(issue); setNewStatus(issue.status); setNote(issue.adminNote || ''); };
-  const saveStatus = async () => { await api.patch(`/issues/${editing.id}/status`, { status: newStatus, note }); setEditing(null); load(); };
+    const saveStatus = async () => {
+    try {
+      await api.patch(`/issues/${editing.id}/status`, { status: newStatus, note });
+      toast.success('Status updated — citizen will be notified.');
+      setEditing(null);
+      load();
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Failed to update status';
+      toast.error(msg);
+    }
+  };
 
   return (
     <div className="space-y-6">

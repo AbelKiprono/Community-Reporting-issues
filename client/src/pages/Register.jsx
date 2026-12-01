@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Mail, Lock, User, MapPin, AlertCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const schema = z.object({
   fullName: z.string().min(3, 'Full name must be at least 3 characters'),
@@ -24,11 +25,14 @@ export default function Register() {
 
   const onSubmit = async (data) => {
     setError('');
-    try {
+        try {
       await registerAuth(data);
+      toast.success('Account created! Welcome to Nyeri Community Reporter.');
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.error || 'Registration failed');
+      const msg = err.response?.data?.error || 'Registration failed';
+      setError(msg);
+      toast.error(msg);
     }
   };
 

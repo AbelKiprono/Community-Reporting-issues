@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { imageUrl } from '../api/axios';
 import { format } from 'date-fns';
-import { MapPin, Clock, ArrowRight } from 'lucide-react';
+import { MapPin, Clock, ArrowRight, ThumbsUp, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const STATUS_STYLES = {
   pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
@@ -14,22 +15,69 @@ const STATUS_STYLES = {
 export default function MyIssues() {
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [upvoting, setUpvoting] = useState(null);
 
-  useEffect(() => { api.get('/issues/my').then(r => setIssues(r.data)).finally(() => setLoading(false)); }, []);
+  useEffect(() => {
+    api.get('/issues/my')
+      .then(r => setIssues(r.data))
+      .catch(err => console.error('Failed to load issues:', err))
+      .finally(() => setLoading(false));
+  }, []);
 
-  if (loading) return <div className="p-8 text-center text-gray-500 animate-pulse">Loading your reports...</div>;
-  if (!issues.length) return (
-    <div className="text-center py-20 bg-white rounded-2xl border border-gray-200">
-      <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-        <MapPin className="w-8 h-8 text-gray-400" />
+   const handleUpvote = async (issueId) => {
+    setUpvoting(issueId);
+    try {
+      const res = await api.post(`/issues/${issueId}/upvote`);
+      setIssues(prev =>
+        prev.map(iss =>
+          iss.id === issueId
+            ? {
+                ...iss,
+                upvotes: res.data.upvotes,
+                hasUpvoted: res.data.hasUpvoted,
+                urgencyScore: res.data.urgencyScore,
+              }
+            : iss
+        )
+      );
+      if (res.data.action === 'added') {
+        toast.success('Upvote added — this issue just got more visibility!');
+      } else {
+        toast('Upvote removed', { description: 'You can upvote again anytime.' });
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Upvote failed';
+      toast.error(msg);
+    } finally {
+      setUpvoting(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-8 text-center text-gray-500 animate-pulse">
+        Loading your reports...
       </div>
-      <h3 className="text-lg font-medium text-gray-900">No reports yet</h3>
-      <p className="text-gray-500 mt-1 mb-6">Help improve Nyeri Town by reporting an issue.</p>
-      <Link to="/report" className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
-        Create your first report <ArrowRight className="w-4 h-4" />
-      </Link>
-    </div>
-  );
+    );
+  }
+
+  if (!issues.length) {
+    return (
+      <div className="text-center py-20 bg-white rounded-2xl border border-gray-200">
+        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <MapPin className="w-8 h-8 text-gray-400" />
+        </div>
+        <h3 className="text-lg font-medium text-gray-900">No reports yet</h3>
+        <p className="text-gray-500 mt-1 mb-6">Help improve Nyeri Town by reporting an issue.</p>
+        <Link
+          to="/report"
+          className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+        >
+          Create your first report <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -42,8 +90,10 @@ export default function MyIssues() {
 
       <div className="space-y-4">
         {issues.map(i => (
-          <div key={i.id} className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row gap-6">
-            
+          <div
+            key={i.id}
+            className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col md:flex-row gap-6"
+          >
             {/* Image Thumbnail */}
             <div className="w-full md:w-48 h-32 bg-gray-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center relative">
               {i.imageUrl ? (
@@ -60,19 +110,44 @@ export default function MyIssues() {
             <div className="flex-1 flex flex-col justify-between">
               <div>
                 <div className="flex items-start justify-between gap-4">
-                  <div>
+                  <div className="flex-1">
                     <h3 className="font-bold text-gray-900 text-lg">{i.title}</h3>
-                    <div className="flex items-center gap-3 text-xs text-gray-500 mt-1">
+                    <div className="flex items-center gap-3 text-xs text-gray-500 mt-1 flex-wrap">
                       <span className="flex items-center gap-1">
-  <MapPin className="w-3 h-3" />
-  {i.addressText || (i.lat != null && i.lng != null ? `${i.lat.toFixed(3)}, ${i.lng.toFixed(3)}` : 'Location unavailable')}
-</span>
-                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {format(new Date(i.createdAt), 'MMM d, yyyy')}</span>
+                        <MapPin className="w-3 h-3" />
+                        {i.addressText || (i.lat != null && i.lng != null
+                          ? `${i.lat.toFixed(3)}, ${i.lng.toFixed(3)}`
+                          : 'Location unavailable')}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> {format(new Date(i.createdAt), 'MMM d, yyyy')}
+                      </span>
                     </div>
                   </div>
-                  <span className="text-xs font-medium bg-red-50 text-red-700 px-2 py-1 rounded border border-red-100 shrink-0">
-                    Urgency: {i.urgencyScore}
-                  </span>
+
+                  {/* Urgency + Upvote */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-medium bg-red-50 text-red-700 px-2 py-1 rounded border border-red-100">
+                      Urgency: {i.urgencyScore}
+                    </span>
+                    <button
+                      onClick={() => handleUpvote(i.id)}
+                      disabled={upvoting === i.id}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
+                        i.hasUpvoted
+                          ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                          : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                      } ${upvoting === i.id ? 'opacity-50 cursor-wait' : ''}`}
+                      title={i.hasUpvoted ? 'Remove your upvote' : 'Upvote this issue'}
+                    >
+                      {upvoting === i.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ThumbsUp className={`w-3.5 h-3.5 ${i.hasUpvoted ? 'fill-current' : ''}`} />
+                      )}
+                      {i.upvotes || 0}
+                    </button>
+                  </div>
                 </div>
                 <p className="text-gray-600 text-sm mt-3 line-clamp-2">{i.description}</p>
               </div>

@@ -7,34 +7,49 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-useEffect(() => {
-  const token = localStorage.getItem('token');
-  if (!token) { setLoading(false); return; }
-  api.get('/auth/me')
-    .then(r => { setUser(r.data); localStorage.setItem('user', JSON.stringify(r.data)); })
-    .catch(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null); })
-    .finally(() => setLoading(false));
-}, []);
+  useEffect(() => {
+    const token = sessionStorage.getItem('token');
+    const stored = sessionStorage.getItem('user');
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    // Optimistically load user, then verify with server
+    if (stored) {
+      try { setUser(JSON.parse(stored)); } catch {}
+    }
+    api.get('/auth/me')
+      .then((r) => {
+        setUser(r.data);
+        sessionStorage.setItem('user', JSON.stringify(r.data));
+      })
+      .catch(() => {
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('user');
+        setUser(null);
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
-    localStorage.setItem('token', res.data.token);
-    localStorage.setItem('user', JSON.stringify(res.data.user));
+    sessionStorage.setItem('token', res.data.token);
+    sessionStorage.setItem('user', JSON.stringify(res.data.user));
     setUser(res.data.user);
     return res.data.user;
   };
 
   const register = async (payload) => {
     const res = await api.post('/auth/register', payload);
-    localStorage.setItem('token', res.data.token);
-    localStorage.setItem('user', JSON.stringify(res.data.user));
+    sessionStorage.setItem('token', res.data.token);
+    sessionStorage.setItem('user', JSON.stringify(res.data.user));
     setUser(res.data.user);
     return res.data.user;
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
     setUser(null);
   };
 

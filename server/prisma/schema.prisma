@@ -13,6 +13,7 @@ model User {
   phone         String?         @db.VarChar(20)
   role          String          @default("citizen") @db.VarChar(10)
   ward          String?         @db.VarChar(80)
+  reputation Int @default(10)
   createdAt     DateTime        @default(now()) @map("created_at")
   issues        Issue[]
   upvotes       IssueUpvote[]
@@ -36,7 +37,8 @@ model Issue {
   categoryId     Int?      @map("category_id")
   title          String    @db.VarChar(150)
   description    String
-   imageUrl       String?   @map("image_url") @db.Text
+  imageUrl       String?   @map("image_url") @db.Text
+  imageEmbedding Json? @map("image_embedding")
   lat            Float
   lng            Float
   addressText    String?   @map("address_text") @db.VarChar(255)

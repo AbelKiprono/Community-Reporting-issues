@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { classifyUrgency, levelColor, levelEmoji } from '../utils/urgencyClassifier';
 import { MapPin, AlertCircle, Camera } from 'lucide-react';
+import { toast } from 'sonner';
 
 const CATEGORIES = [
   { id: 1, name: 'Road damage / Pothole' },
@@ -43,7 +44,7 @@ export default function ReportIssue() {
 
   const urgency = useMemo(() => classifyUrgency(`${title}. ${description}`), [title, description]);
 
-  // ✅ Validate image before accepting
+  // Validate image before accepting
   const handleImage = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -82,13 +83,16 @@ export default function ReportIssue() {
       formData.append('mlUrgencyHint', urgency.level);
       if (imageFile) formData.append('image', imageFile);
 
-      await api.post('/issues', formData, {
+            await api.post('/issues', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
+      toast.success('Issue reported successfully! Admin will review it shortly.');
       navigate('/my-issues');
     } catch (err) {
-      setError(err.response?.data?.error || 'Submit failed. Please try again.');
+      const msg = err.response?.data?.error || 'Submit failed. Please try again.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }

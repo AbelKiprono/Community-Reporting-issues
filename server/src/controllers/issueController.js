@@ -1,5 +1,39 @@
 const prisma = require('../config/db');
 const { computeUrgency } = require('../services/urgencyService');
+const axios = require('axios');
+
+// Call the AI microservice for text classification
+async function classifyWithAI(text) {
+  try {
+    const res = await axios.post('http://localhost:8000/predict/text', { text }, {
+      timeout: 3000,
+    });
+    return res.data;
+  } catch (err) {
+    console.warn('AI service unavailable:', err.message);
+    return null; // fail gracefully — issue still created, just without AI
+  }
+}
+
+
+// Call the AI microservice to classify an uploaded image
+async function classifyImageWithAI(filePath) {
+  if (!filePath) return null;
+  try {
+    const fs = require('fs');
+    const FormData = require('form-data');
+    const form = new FormData();
+    form.append('file', fs.createReadStream(filePath));
+    const res = await axios.post('http://localhost:8000/predict/image', form, {
+      headers: form.getHeaders(),
+      timeout: 15000,
+    });
+    return res.data;
+  } catch (err) {
+    console.warn('Image AI unavailable:', err.message);
+    return null;
+  }
+}
 
 exports.createIssue = async (req, res, next) => {
   try {
@@ -27,13 +61,30 @@ exports.createIssue = async (req, res, next) => {
       catId = cat.id;
     }
 
-    const urgencyScore = computeUrgency({ baseWeight, mlUrgencyHint });
+    // ─── Call AI microservice (once) ───
+    const aiResult = await classifyWithAI(`${title}. ${description}`);
+    const aiCategory = aiResult?.category || null;
+    const aiUrgency = aiResult?.urgency || null;
+        // ─── Call image AI if an image was uploaded ───
+    let aiImage = null;
+    let aiImageEmbedding = null;
+    if (req.file) {
+      const filePath = req.file.path;
+      aiImage = await classifyImageWithAI(filePath);
+      if (aiImage && aiImage.embedding) {
+        aiImageEmbedding = aiImage.embedding;
+      }
+    }
+    const aiConfidence = aiResult?.category_confidence || null;
 
-    // ✅ Image comes from multer (req.file), stored as a relative URL
+    // Compute urgency score — AI prediction (post-override) feeds the formula
+    const urgencyScore = computeUrgency({ baseWeight, mlUrgencyHint: aiUrgency || mlUrgencyHint });
+
+    // ─── Image comes from multer (req.file), stored as a relative URL ───
     const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
 
     const issue = await prisma.issue.create({
-      data: {
+           data: {
         userId: req.user.id,
         categoryId: catId,
         title,
@@ -44,8 +95,9 @@ exports.createIssue = async (req, res, next) => {
         addressText: addressText || null,
         status: 'pending',
         urgencyScore,
-        mlCategoryHint: mlCategoryHint || null,
-        mlUrgencyHint: mlUrgencyHint || null,
+        mlCategoryHint: aiCategory || mlCategoryHint || null,
+        mlUrgencyHint: aiUrgency || mlUrgencyHint || null,
+        imageEmbedding: aiImageEmbedding ? aiImageEmbedding : null,
       },
       include: { category: true, user: { select: { id: true, fullName: true } } },
     });
@@ -53,8 +105,6 @@ exports.createIssue = async (req, res, next) => {
     res.status(201).json(issue);
   } catch (err) { next(err); }
 };
-
-// ✅ RESTORED — this was missing
 exports.getIssues = async (req, res, next) => {
   try {
     const { status, categoryId, sort } = req.query;
@@ -68,9 +118,27 @@ exports.getIssues = async (req, res, next) => {
     const issues = await prisma.issue.findMany({
       where,
       orderBy,
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        imageUrl: true,
+        lat: true,
+        lng: true,
+        addressText: true,
+        status: true,
+        urgencyScore: true,
+        upvotes: true,
+        mlCategoryHint: true,
+        mlUrgencyHint: true,
+        adminNote: true,
+        createdAt: true,
+        updatedAt: true,
+        userId: true,
+        categoryId: true,
         category: true,
-        user: { select: { id: true, fullName: true } },
+        user: { select: { id: true, fullName: true, reputation: true } },
+        // imageEmbedding NOT selected — saves ~6KB per issue
       },
     });
     res.json(issues);
@@ -82,9 +150,17 @@ exports.getMyIssues = async (req, res, next) => {
     const issues = await prisma.issue.findMany({
       where: { userId: req.user.id },
       orderBy: { createdAt: 'desc' },
-      include: { category: true },
+            include: {
+        category: true,
+        user: { select: { id: true, fullName: true, reputation: true } },
+        upvoteRecords: { where: { userId: req.user.id }, select: { userId: true } },
+      },
     });
-    res.json(issues);
+    const result = issues.map(({ upvoteRecords, ...rest }) => ({
+      ...rest,
+      hasUpvoted: upvoteRecords.length > 0,
+    }));
+    res.json(result);
   } catch (err) { next(err); }
 };
 
@@ -129,7 +205,20 @@ exports.updateStatus = async (req, res, next) => {
         note: note || null,
       },
     });
+        // ─── Adjust reporter reputation based on status ───
+    if (existing.userId) {
+      let delta = 0;
+      if (status === 'acted_on') delta = 5;
+      else if (status === 'in_progress') delta = 1;
+      else if (status === 'not_done') delta = -3;
 
+      if (delta !== 0) {
+        await prisma.user.update({
+          where: { id: existing.userId },
+          data: { reputation: { increment: delta } },
+        });
+      }
+    }
     res.json(updated);
   } catch (err) { next(err); }
 };
@@ -151,6 +240,74 @@ exports.getStats = async (req, res, next) => {
       total,
       byStatus: { pending, in_progress: inProgress, acted_on: actedOn, not_done: notDone },
       byCategory: byCategory.map(c => ({ id: c.id, name: c.name, count: c._count.issues })),
+    });
+  } catch (err) { next(err); }
+};
+
+
+/**
+ * POST /api/issues/:id/upvote
+ * Toggle upvote on an issue. If user has already voted, remove the vote.
+ * Recomputes urgency score after each change.
+ */
+exports.toggleUpvote = async (req, res, next) => {
+  try {
+    const issueId = parseInt(req.params.id);
+    const userId = req.user.id;
+
+    const issue = await prisma.issue.findUnique({ where: { id: issueId } });
+    if (!issue) return res.status(404).json({ error: 'Issue not found' });
+
+    const existingVote = await prisma.issueUpvote.findUnique({
+      where: { issueId_userId: { issueId, userId } },
+    });
+
+    let action;             
+    if (existingVote) {
+      // Remove vote
+      await prisma.issueUpvote.delete({ where: { issueId_userId: { issueId, userId } } });
+      await prisma.issue.update({
+        where: { id: issueId },
+        data: { upvotes: { decrement: 1 } },
+      });
+      action = 'removed';
+    } else {
+      // Add vote
+      await prisma.issueUpvote.create({ data: { issueId, userId } });
+      await prisma.issue.update({
+        where: { id: issueId },
+        data: { upvotes: { increment: 1 } },
+      });
+      action = 'added';
+    }
+
+    // Recompute urgency score (upvotes * 2 in formula)
+    const updated = await prisma.issue.findUnique({ where: { id: issueId } });
+    const newScore = computeUrgency({
+      baseWeight: updated.urgencyScore > 0 ? 0 : 0, // placeholder — we recompute from category
+      upvotes: updated.upvotes,
+      mlUrgencyHint: updated.mlUrgencyHint,
+      createdAt: updated.createdAt,
+    });
+
+    // Simpler: fetch the category's base weight to recompute correctly
+    const category = updated.categoryId
+      ? await prisma.category.findUnique({ where: { id: updated.categoryId } })
+      : null;
+    const finalScore = computeUrgency({
+      baseWeight: category?.baseWeight || 1,
+      upvotes: updated.upvotes,
+      mlUrgencyHint: updated.mlUrgencyHint,
+      createdAt: updated.createdAt,
+    });
+
+    await prisma.issue.update({ where: { id: issueId }, data: { urgencyScore: finalScore } });
+
+    res.json({
+      action,
+      upvotes: updated.upvotes,
+      urgencyScore: finalScore,
+      hasUpvoted: action === 'added',
     });
   } catch (err) { next(err); }
 };

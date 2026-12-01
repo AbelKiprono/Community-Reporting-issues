@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Home, FileText, Map, PlusCircle, LogOut, Shield, Menu } from 'lucide-react';
 import { useState } from 'react';
+import Footer from './Footer';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -109,6 +110,9 @@ export default function Layout() {
             <Outlet />
           </div>
         </main>
+
+        <Footer />
+
       </div>
     </div>
   );

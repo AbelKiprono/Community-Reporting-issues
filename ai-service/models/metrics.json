@@ -1,0 +1,50 @@
+{
+  "category": {
+    "best_model": "Linear SVM",
+    "metrics": {
+      "accuracy": 0.9259259259259259,
+      "macro_f1": 0.9241041642478424,
+      "weighted_f1": 0.9244889508107899,
+      "cv_mean": 0.9499374122952242,
+      "cv_std": 0.013920000299920396,
+      "real_world_accuracy": 0.7083333333333334,
+      "real_world_f1": 0.7068815987933634
+    },
+    "all_models": {
+      "Naive Bayes": {
+        "accuracy": 0.8641975308641975,
+        "weighted_f1": 0.8596583115101634,
+        "cv_mean": 0.9079493001594215
+      },
+      "Linear SVM": {
+        "accuracy": 0.9259259259259259,
+        "weighted_f1": 0.9244889508107899,
+        "cv_mean": 0.9499374122952242
+      }
+    }
+  },
+  "urgency": {
+    "best_model": "Linear SVM",
+    "metrics": {
+      "accuracy": 0.9259259259259259,
+      "macro_f1": 0.8928861972340233,
+      "weighted_f1": 0.9209744861918776,
+      "cv_mean": 0.9106987094416816,
+      "cv_std": 0.037755622373147744,
+      "real_world_accuracy": 0.5625,
+      "real_world_f1": 0.5663896899339447
+    },
+    "all_models": {
+      "Naive Bayes": {
+        "accuracy": 0.8641975308641975,
+        "weighted_f1": 0.8489590387386918,
+        "cv_mean": 0.756563890917079
+      },
+      "Linear SVM": {
+        "accuracy": 0.9259259259259259,
+        "weighted_f1": 0.9209744861918776,
+        "cv_mean": 0.9106987094416816
+      }
+    }
+  }
+}

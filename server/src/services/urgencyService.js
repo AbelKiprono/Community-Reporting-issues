@@ -19,7 +19,8 @@ function computeUrgency({ baseWeight, upvotes = 0, mlUrgencyHint = null, created
   const ageDays = (Date.now() - new Date(createdAt).getTime()) / (1000 * 60 * 60 * 24);
   if (ageDays > 7) score += 3;
 
-  return Math.round(score);
+  // Cap at 100 so UI badges don't overflow, and so no single issue dominates unfairly
+  return Math.min(Math.round(score), 100);
 }
 
 module.exports = { computeUrgency };

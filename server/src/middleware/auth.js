@@ -11,12 +11,14 @@ const verifyJWT = (req, res, next) => {
     req.user = decoded;
     next();
   } catch (err) {
-    return res.status(403).json({ error: 'Invalid or expired token' });
+    // 401: token is invalid/expired → user must log in again
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
 };
 
 const requireAdmin = (req, res, next) => {
   if (req.user?.role !== 'admin') {
+    // 403: user is authenticated but not authorized
     return res.status(403).json({ error: 'Admin access required' });
   }
   next();
