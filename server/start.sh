@@ -11,4 +11,4 @@ echo "Seeding database..."
 node seed.js || echo "Seed skipped (data may already exist)"
 
 echo "Starting server..."
-node src/server.js
+node server.js
