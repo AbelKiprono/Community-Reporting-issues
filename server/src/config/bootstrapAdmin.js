@@ -3,7 +3,7 @@ const prisma = require('./db');
 
 /**
  * Ensures an admin user exists on server startup.
- * Credentials come from environment variables — NOT source code.
+ * Credentials come from environment variables
  * If the admin already exists, this is a no-op.
  */
 async function bootstrapAdmin() {
@@ -13,14 +13,14 @@ async function bootstrapAdmin() {
   const ward = process.env.ADMIN_WARD || 'Nyeri Town';
 
   if (!email || !password) {
-    console.warn('⚠️  ADMIN_EMAIL or ADMIN_PASSWORD not set — skipping admin bootstrap');
+    console.warn('  ADMIN_EMAIL or ADMIN_PASSWORD not set — skipping admin bootstrap');
     return;
   }
 
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
-      console.log('✅ Admin bootstrap: admin already exists, skipping');
+      console.log(' Admin bootstrap: admin already exists, skipping');
       return;
     }
 
@@ -34,9 +34,9 @@ async function bootstrapAdmin() {
         ward,
       },
     });
-    console.log(`✅ Admin bootstrap: created admin user (${email})`);
+    console.log(` Admin bootstrap: created admin user (${email})`);
   } catch (err) {
-    console.error('❌ Admin bootstrap failed:', err.message);
+    console.error(' Admin bootstrap failed:', err.message);
   }
 }
 

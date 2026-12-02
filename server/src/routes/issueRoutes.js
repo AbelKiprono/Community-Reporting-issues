@@ -23,5 +23,9 @@ router.get('/:id', verifyJWT, controller.getIssueById);
 router.patch('/:id/status', verifyJWT, requireAdmin, controller.updateStatus);
 router.post('/:id/upvote', verifyJWT, controller.toggleUpvote);
 router.post('/:id/check-duplicates', verifyJWT, requireAdmin, duplicateController.checkDuplicates);
+router.get('/stats/public', controller.getPublicStats);
+router.get('/:id/history', verifyJWT, controller.getIssueHistory);
+router.get('/export/csv', verifyJWT, requireAdmin, controller.exportIssuesCSV);
+
 
 module.exports = router;

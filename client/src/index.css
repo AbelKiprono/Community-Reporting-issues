@@ -91,3 +91,39 @@ body {
   border: 2px solid var(--color-ink-50);
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-ink-400); }
+
+
+/* ─── Dark mode overrides ─── */
+.dark {
+  --color-ink-50: #0f172a;
+  --color-ink-100: #1e293b;
+  --color-ink-200: #334155;
+  --color-ink-300: #475569;
+  --color-ink-400: #64748b;
+  --color-ink-500: #94a3b8;
+  --color-ink-600: #cbd5e1;
+  --color-ink-700: #e2e8f0;
+  --color-ink-800: #f1f5f9;
+  --color-ink-900: #f8fafc;
+
+  --color-brand-50: #1e1b4b;
+  --color-brand-100: #312e81;
+  --color-brand-200: #3730a3;
+  --color-brand-300: #4338ca;
+  --color-brand-400: #4f46e5;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #818cf8;
+  --color-brand-700: #a5b4fc;
+  --color-brand-800: #c7d2fe;
+  --color-brand-900: #e0e7ff;
+}
+
+.dark body {
+  background: #0b1120;
+  color: var(--color-ink-900);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--color-ink-300);
+  border-color: #0b1120;
+}

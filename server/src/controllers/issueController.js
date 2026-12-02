@@ -107,41 +107,53 @@ exports.createIssue = async (req, res, next) => {
 };
 exports.getIssues = async (req, res, next) => {
   try {
-    const { status, categoryId, sort } = req.query;
+    const { status, categoryId, sort, search, page = 1, limit = 20 } = req.query;
     const where = {};
-    if (status) where.status = status;
+    if (status && status !== 'all') where.status = status;
     if (categoryId) where.categoryId = parseInt(categoryId);
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
+      ];
+    }
 
     let orderBy = { createdAt: 'desc' };
     if (sort === 'urgency') orderBy = [{ urgencyScore: 'desc' }, { createdAt: 'asc' }];
+    if (sort === 'oldest') orderBy = { createdAt: 'asc' };
 
-    const issues = await prisma.issue.findMany({
-      where,
-      orderBy,
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        imageUrl: true,
-        lat: true,
-        lng: true,
-        addressText: true,
-        status: true,
-        urgencyScore: true,
-        upvotes: true,
-        mlCategoryHint: true,
-        mlUrgencyHint: true,
-        adminNote: true,
-        createdAt: true,
-        updatedAt: true,
-        userId: true,
-        categoryId: true,
-        category: true,
-        user: { select: { id: true, fullName: true, reputation: true } },
-        // imageEmbedding NOT selected — saves ~6KB per issue
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [issues, total] = await Promise.all([
+      prisma.issue.findMany({
+        where,
+        orderBy,
+        skip,
+        take: limitNum,
+        select: {
+          id: true, title: true, description: true, imageUrl: true,
+          lat: true, lng: true, addressText: true, status: true,
+          urgencyScore: true, upvotes: true,
+          mlCategoryHint: true, mlUrgencyHint: true, adminNote: true,
+          createdAt: true, updatedAt: true, userId: true, categoryId: true,
+          category: true,
+          user: { select: { id: true, fullName: true, reputation: true } },
+        },
+      }),
+      prisma.issue.count({ where }),
+    ]);
+
+    res.json({
+      issues,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total,
+        totalPages: Math.ceil(total / limitNum),
       },
     });
-    res.json(issues);
   } catch (err) { next(err); }
 };
 
@@ -161,6 +173,37 @@ exports.getMyIssues = async (req, res, next) => {
       hasUpvoted: upvoteRecords.length > 0,
     }));
     res.json(result);
+  } catch (err) { next(err); }
+};
+
+/**
+ * GET /api/issues/:id/history
+ * Returns the status change history for an issue.
+ * Accessible to the reporter and to admins.
+ */
+exports.getIssueHistory = async (req, res, next) => {
+  try {
+    const issueId = parseInt(req.params.id);
+    const issue = await prisma.issue.findUnique({
+      where: { id: issueId },
+      select: { userId: true },
+    });
+    if (!issue) return res.status(404).json({ error: 'Issue not found' });
+
+    // Only owner or admin can view history
+    if (issue.userId !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const history = await prisma.statusHistory.findMany({
+      where: { issueId },
+      orderBy: { changedAt: 'asc' },
+      include: {
+        admin: { select: { fullName: true } },
+      },
+    });
+
+    res.json(history);
   } catch (err) { next(err); }
 };
 
@@ -223,6 +266,33 @@ exports.updateStatus = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+
+/**
+ * GET /api/issues/stats/public
+ * Public stats for landing page — no auth required.
+ * Returns only aggregated counts (no sensitive data).
+ */
+exports.getPublicStats = async (req, res, next) => {
+  try {
+    const [total, resolved, last30Days] = await Promise.all([
+      prisma.issue.count(),
+      prisma.issue.count({ where: { status: 'acted_on' } }),
+      prisma.issue.count({
+        where: { createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+      }),
+    ]);
+
+    const resolutionRate = total > 0 ? Math.round((resolved / total) * 100) : 0;
+
+    res.json({
+      total,
+      resolved,
+      resolutionRate,
+      last30Days,
+    });
+  } catch (err) { next(err); }
+};
+
 exports.getStats = async (req, res, next) => {
   try {
     const [total, pending, inProgress, actedOn, notDone, byCategory] = await Promise.all([
@@ -244,6 +314,59 @@ exports.getStats = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
+/**
+ * GET /api/issues/export/csv
+ * Exports all issues as a CSV file (admin only).
+ */
+exports.exportIssuesCSV = async (req, res, next) => {
+  try {
+    const issues = await prisma.issue.findMany({
+      include: {
+        category: true,
+        user: { select: { fullName: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const escape = (v) => {
+      if (v == null) return '';
+      const s = String(v).replace(/"/g, '""');
+      return /[",\n]/.test(s) ? `"${s}"` : s;
+    };
+
+    const header = [
+      'ID', 'Title', 'Description', 'Category', 'Status',
+      'Urgency Score', 'Upvotes', 'Reporter Name', 'Reporter Email',
+      'Address', 'Latitude', 'Longitude', 'Admin Note', 'Created At',
+    ].join(',');
+
+    const rows = issues.map((i) => [
+      i.id,
+      escape(i.title),
+      escape(i.description),
+      escape(i.category?.name || ''),
+      i.status,
+      i.urgencyScore,
+      i.upvotes,
+      escape(i.user?.fullName || 'Anonymous'),
+      escape(i.user?.email || ''),
+      escape(i.addressText || ''),
+      i.lat,
+      i.lng,
+      escape(i.adminNote || ''),
+      i.createdAt.toISOString(),
+    ].join(','));
+
+    const csv = [header, ...rows].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="nyeri-issues-${new Date().toISOString().slice(0, 10)}.csv"`
+    );
+    res.send(csv);
+  } catch (err) { next(err); }
+};
 
 /**
  * POST /api/issues/:id/upvote

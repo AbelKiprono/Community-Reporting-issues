@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../../api/axios';
+import { useTheme } from '../../context/ThemeContext';
+
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -18,7 +20,14 @@ function colorFor(status) {
 export default function AdminMap() {
   const [issues, setIssues] = useState([]);
 
-  useEffect(() => { api.get('/issues?sort=urgency').then(r => setIssues(r.data)); }, []);
+   useEffect(() => {
+    api.get('/issues?sort=urgency&limit=500')
+      .then(r => setIssues(r.data.issues || r.data))
+      .catch(err => {
+        console.error('Failed to load issues for map:', err);
+        setIssues([]);
+      });
+  }, []);
 
   return (
     <div>
