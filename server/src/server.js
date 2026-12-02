@@ -1,6 +1,6 @@
 require('dotenv').config();
-const app = require('./src/app');
-const bootstrapAdmin = require('./src/config/bootstrapAdmin');
+const app = require('./app');
+const bootstrapAdmin = require('./config/bootstrapAdmin');
 const PORT = process.env.PORT || 5000;
 
 async function start() {
