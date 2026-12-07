@@ -15,6 +15,8 @@ import numpy as np
 from functools import lru_cache
 
 MODEL_NAME = "openai/clip-vit-base-patch32"
+# Use half precision to reduce memory
+# Use half precision to reduce memory
 
 # Human-readable prompts — these matter for zero-shot accuracy
 CATEGORY_PROMPTS = {
@@ -34,7 +36,7 @@ _category_texts = [CATEGORY_PROMPTS[name] for name in _category_names]
 def _load_model():
     """Load CLIP once and cache it (first call ~30s, then instant)."""
     print("Loading CLIP model (first call may take 30s)...")
-    model = CLIPModel.from_pretrained(MODEL_NAME)
+    model = CLIPModel.from_pretrained(MODEL_NAME, torch_dtype=torch.float16)
     processor = CLIPProcessor.from_pretrained(MODEL_NAME)
     model.eval()
     print(" CLIP model loaded")
