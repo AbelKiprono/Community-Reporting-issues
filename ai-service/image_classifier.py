@@ -35,7 +35,9 @@ _category_texts = [CATEGORY_PROMPTS[name] for name in _category_names]
 @lru_cache(maxsize=1)
 def _load_model():
     """Load CLIP once and cache it (first call ~30s, then instant)."""
-    print("Loading CLIP model (first call may take 30s)...")
+    import torch
+    print("Loading CLIP model in float16 (first call may take 30s)...")
+    # Load in float16 to cut memory usage in half (fits in 512MB Render tier)
     model = CLIPModel.from_pretrained(MODEL_NAME, torch_dtype=torch.float16)
     processor = CLIPProcessor.from_pretrained(MODEL_NAME)
     model.eval()
@@ -45,20 +47,31 @@ def _load_model():
 
 def _embed_image(image: Image.Image):
     """Returns 512-d normalized embedding vector for an image."""
+    import torch
     model, processor = _load_model()
     inputs = processor(images=image, return_tensors="pt")
+    
+    # Convert input to float16 to match the model
+    if torch.cuda.is_available():
+        inputs = {k: v.to("cuda") for k, v in inputs.items()}
+    
     with torch.no_grad():
         features = model.get_image_features(**inputs)
+    
+    # Convert back to float32 for math
+    features = features.to(torch.float32)
     features = features / features.norm(dim=-1, keepdim=True)
     return features.numpy()[0]
 
 
 def _embed_texts(texts: list[str]):
     """Returns normalized text embeddings for a list of prompts."""
+    import torch
     model, processor = _load_model()
     inputs = processor(text=texts, return_tensors="pt", padding=True)
     with torch.no_grad():
         features = model.get_text_features(**inputs)
+    features = features.to(torch.float32)
     features = features / features.norm(dim=-1, keepdim=True)
     return features.numpy()
 

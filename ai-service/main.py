@@ -12,7 +12,7 @@ app = FastAPI(title="Nyeri Community Reporter AI", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5000"],
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
